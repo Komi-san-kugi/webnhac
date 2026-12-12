@@ -764,13 +764,26 @@ function createAppServer({ uploadsDir = UPLOADS_DIR } = {}) {
     }
   });
 
-  server.on('upgrade', (req, socket) => {
-    const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-    if (reqUrl.pathname === '/ws') {
-      wss.handleUpgrade(req, socket);
-    } else {
-      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+  server.on('clientError', (_err, socket) => {
+    if (socket && !socket.destroyed) {
       socket.destroy();
+    }
+  });
+
+  server.on('upgrade', (req, socket) => {
+    socket.on('error', () => {
+      if (!socket.destroyed) socket.destroy();
+    });
+    try {
+      const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+      if (reqUrl.pathname === '/ws') {
+        wss.handleUpgrade(req, socket);
+      } else {
+        socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+      }
+    } catch {
+      if (!socket.destroyed) socket.destroy();
     }
   });
 

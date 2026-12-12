@@ -13,6 +13,8 @@ const {
   parseYouTubeRssPlaylist,
   extractPlaylistFromHtml,
 } = require('../server');
+const { WebSocketConnection } = require('../lib/ws');
+const { EventEmitter } = require('node:events');
 
 function waitForMessage(ws, predicate, timeoutMs = 4000) {
   return new Promise((resolve, reject) => {
@@ -272,5 +274,24 @@ describe('SyncTune Server & Two-Device Sync', () => {
       wsHost.close();
       wsGuest.close();
     }
+  });
+
+  it('handles abrupt socket EPIPE errors without crashing the server', () => {
+    const fakeSocket = new EventEmitter();
+    fakeSocket.destroyed = false;
+    fakeSocket.writable = true;
+    fakeSocket.setNoDelay = () => {};
+    fakeSocket.write = () => {
+      throw Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+    };
+    fakeSocket.end = () => {};
+    fakeSocket.destroy = () => {
+      fakeSocket.destroyed = true;
+    };
+
+    const conn = new WebSocketConnection(fakeSocket);
+    // Should not throw Unhandled 'error' event even with no external error listener
+    fakeSocket.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+    assert.equal(conn.closed, true);
   });
 });
