@@ -221,7 +221,15 @@
   const syncClient = new window.SyncClient();
 
   const bgController = new window.BackgroundController({
-    onPlay: () => requestPlayPause(true),
+    onPlay: () => {
+      bgController.unlockFromGesture();
+      if (roomState?.playback?.isPlaying) {
+        // Room is already playing (e.g. mobile OS suspended local YouTube iframe in background): resume locally
+        player.unlockPlayback();
+        return;
+      }
+      requestPlayPause(true);
+    },
     onPause: () => requestPlayPause(false),
     onPrev: () => syncClient.send({ type: 'track_prev' }),
     onNext: () => syncClient.send({ type: 'track_next' }),
@@ -254,12 +262,23 @@
       if (track && roomState?.playback?.isPlaying && dur > 0) {
         bgController.updateState({
           track,
-          isPlaying: true,
+          isPlaying: player.isActuallyPlaying(),
           position: cur,
           duration: dur,
           playbackRate: roomState.playback.playbackRate || 1,
         });
       }
+    },
+    onLocalStateChange: (actuallyPlaying) => {
+      const track = getCurrentTrack();
+      if (!track) return;
+      bgController.updateState({
+        track,
+        isPlaying: actuallyPlaying,
+        position: player.getCurrentTime(),
+        duration: lastKnownDuration || track.duration || 0,
+        playbackRate: roomState?.playback?.playbackRate || 1,
+      });
     },
     onDuration: (dur) => {
       lastKnownDuration = dur;
@@ -1043,6 +1062,16 @@
     if (!text) return;
     syncClient.send({ type: 'chat', text });
     els.chatInput.value = '';
+  });
+
+  // Re-sync & resume local playback when returning to the browser tab/app
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && roomState?.playback?.isPlaying) {
+      syncClient.send({ type: 'request_sync' });
+      if (!player.isActuallyPlaying()) {
+        player.unlockPlayback();
+      }
+    }
   });
 
   // Register Service Worker for PWA installability

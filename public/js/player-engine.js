@@ -6,13 +6,14 @@
  */
 (function (global) {
   class PlayerEngine {
-    constructor({ audioEl, ytContainerId, onEnded, onProgress, onAutoplayBlocked, onDuration }) {
+    constructor({ audioEl, ytContainerId, onEnded, onProgress, onAutoplayBlocked, onDuration, onLocalStateChange }) {
       this.audio = audioEl;
       this.ytContainerId = ytContainerId;
       this.onEnded = onEnded;
       this.onProgress = onProgress;
       this.onAutoplayBlocked = onAutoplayBlocked;
       this.onDuration = onDuration;
+      this.onLocalStateChange = onLocalStateChange;
 
       this.currentTrack = null;
       this.lastPlayback = null;
@@ -117,6 +118,12 @@
                 this.autoplayBlocked = false;
                 const d = this.ytPlayer.getDuration?.();
                 if (Number.isFinite(d) && d > 0) this.onDuration?.(d);
+                this.onLocalStateChange?.(true);
+              } else if (ev.data === global.YT.PlayerState.PAUSED) {
+                // Mobile browsers suspend YouTube iframe when leaving the app: reflect actual paused state locally
+                if (document.hidden && this.lastPlayback?.isPlaying) {
+                  this.onLocalStateChange?.(false);
+                }
               }
             },
           },
@@ -349,6 +356,18 @@
         return Number.isFinite(d) && d > 0 ? d : (this.currentTrack.duration || 0);
       }
       return this.currentTrack.duration || 0;
+    }
+
+    isActuallyPlaying() {
+      if (!this.currentTrack) return false;
+      if (this.currentTrack.type === 'audio') {
+        return !this.audio.paused && !this.audio.ended;
+      }
+      if (this.ytPlayer && this.ytReady) {
+        const st = this.ytPlayer.getPlayerState?.();
+        return st === global.YT?.PlayerState?.PLAYING || st === global.YT?.PlayerState?.BUFFERING;
+      }
+      return false;
     }
 
     _tickProgress() {
