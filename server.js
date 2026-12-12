@@ -265,6 +265,29 @@ function parseYouTubeRssPlaylist(xml) {
 
 const MAX_YT_PLAYLIST_TRACKS = 300;
 
+function parseDurationText(text) {
+  if (typeof text !== 'string') return 0;
+  const parts = text.trim().split(':').map(Number);
+  if (parts.some((n) => !Number.isFinite(n) || n < 0)) return 0;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return 0;
+}
+
+function addYtTrack(tracks, seen, vid, title, artist, duration = 0) {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seen.has(vid)) return;
+  seen.add(vid);
+  tracks.push({
+    type: 'youtube',
+    sourceId: vid,
+    url: `https://www.youtube.com/watch?v=${vid}`,
+    title: title || `YouTube Video (${vid})`,
+    artist: artist || 'YouTube',
+    artwork: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+    duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
+  });
+}
+
 function collectPlaylistVideos(root, tracks, seen, limit = MAX_YT_PLAYLIST_TRACKS) {
   let continuationToken = null;
   const stack = [root];
@@ -272,37 +295,42 @@ function collectPlaylistVideos(root, tracks, seen, limit = MAX_YT_PLAYLIST_TRACK
     const node = stack.pop();
     if (!node || typeof node !== 'object') continue;
 
-    if (node.playlistVideoRenderer && typeof node.playlistVideoRenderer.videoId === 'string') {
-      const r = node.playlistVideoRenderer;
-      const vid = r.videoId;
-      if (/^[A-Za-z0-9_-]{11}$/.test(vid) && !seen.has(vid)) {
-        seen.add(vid);
-        const title =
-          r.title?.runs?.map((x) => x.text).join('') ||
-          r.title?.simpleText ||
-          `YouTube Video (${vid})`;
-        const artist =
-          r.shortBylineText?.runs?.map((x) => x.text).join('') ||
-          'YouTube';
-        const dur = Number(r.lengthSeconds);
-        tracks.push({
-          type: 'youtube',
-          sourceId: vid,
-          url: `https://www.youtube.com/watch?v=${vid}`,
-          title,
-          artist,
-          artwork: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
-          duration: Number.isFinite(dur) && dur > 0 ? dur : 0,
-        });
-      }
+    // New YouTube ViewModel format (lockupViewModel)
+    if (
+      node.lockupViewModel &&
+      node.lockupViewModel.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO' &&
+      typeof node.lockupViewModel.contentId === 'string'
+    ) {
+      const lm = node.lockupViewModel;
+      const vid = lm.contentId;
+      const meta = lm.metadata?.lockupMetadataViewModel;
+      const title = meta?.title?.content;
+      const artist =
+        meta?.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts?.[0]?.text?.content;
+      const durText =
+        lm.contentImage?.thumbnailViewModel?.overlays?.[0]?.thumbnailBottomOverlayViewModel?.badges?.[0]
+          ?.thumbnailBadgeViewModel?.text;
+      addYtTrack(tracks, seen, vid, title, artist, parseDurationText(durText));
       continue;
     }
 
-    if (
-      !continuationToken &&
-      node.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token
-    ) {
-      continuationToken = node.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
+    // Legacy YouTube Renderer format (playlistVideoRenderer)
+    if (node.playlistVideoRenderer && typeof node.playlistVideoRenderer.videoId === 'string') {
+      const r = node.playlistVideoRenderer;
+      const title =
+        r.title?.runs?.map((x) => x.text).join('') ||
+        r.title?.simpleText;
+      const artist = r.shortBylineText?.runs?.map((x) => x.text).join('');
+      addYtTrack(tracks, seen, r.videoId, title, artist, Number(r.lengthSeconds));
+      continue;
+    }
+
+    if (!continuationToken) {
+      continuationToken =
+        node.continuationItemViewModel?.continuationCommand?.innertubeCommand?.continuationCommand?.token ||
+        node.continuationItemViewModel?.continuationCommand?.token ||
+        node.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token ||
+        null;
     }
 
     if (Array.isArray(node)) {

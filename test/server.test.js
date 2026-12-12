@@ -94,11 +94,16 @@ describe('SyncTune Server & Two-Device Sync', () => {
     assert.equal(rss.tracks[0].sourceId, 'jfKfPfyJRdk');
 
     const htmlPl = extractPlaylistFromHtml(
-      '<script>var ytInitialData = {"metadata":{"playlistMetadataRenderer":{"title":"My List"}},"contents":{"a":[{"playlistVideoRenderer":{"videoId":"4xDzrJKXOOY","title":{"runs":[{"text":"Synthwave"}]},"shortBylineText":{"runs":[{"text":"Channel"}]},"lengthSeconds":"180"}}]}}; </script>'
+      '<script>var ytInitialData = {"metadata":{"playlistMetadataRenderer":{"title":"My List"}},"contents":{"a":[{"playlistVideoRenderer":{"videoId":"4xDzrJKXOOY","title":{"runs":[{"text":"Synthwave"}]},"shortBylineText":{"runs":[{"text":"Channel"}]},"lengthSeconds":"180"}},{"lockupViewModel":{"contentId":"DUT5rEU6pqM","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"3:39"}}]}}]}},"metadata":{"lockupMetadataViewModel":{"title":{"content":"Modern Item"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Artist A"}}]}]}}}}}}]}}; </script>'
     );
     assert.equal(htmlPl.playlistTitle, 'My List');
+    assert.equal(htmlPl.tracks.length, 2);
     assert.equal(htmlPl.tracks[0].sourceId, '4xDzrJKXOOY');
     assert.equal(htmlPl.tracks[0].duration, 180);
+    assert.equal(htmlPl.tracks[1].sourceId, 'DUT5rEU6pqM');
+    assert.equal(htmlPl.tracks[1].title, 'Modern Item');
+    assert.equal(htmlPl.tracks[1].artist, 'Artist A');
+    assert.equal(htmlPl.tracks[1].duration, 219);
 
     const badYtRes = await fetch(
       `${baseUrl}/api/resolve-url?url=${encodeURIComponent('https://www.youtube.com/')}`
