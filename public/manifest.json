@@ -1,0 +1,17 @@
+{
+  "name": "SyncTune - Nghe Nhạc Chung Phòng",
+  "short_name": "SyncTune",
+  "description": "Tạo phòng nghe nhạc playlist chung theo thời gian thực và phát nền trên nhiều thiết bị",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0d14",
+  "theme_color": "#0b0d14",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d14" />
+  <title>SyncTune — Nghe Nhạc Chung Phòng &amp; Phát Nền</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="ambient-bg" class="ambient-bg"></div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- LANDING VIEW -->
+  <main id="landing-view" class="landing-view">
+    <header class="landing-header">
+      <div class="brand">
+        <img src="/icon.svg" alt="SyncTune" class="brand-logo" />
+        <div>
+          <span class="brand-name">SyncTune</span>
+          <span class="brand-tag">Nghe chung • Playlist • Phát nền</span>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span class="pill pill-accent">Đồng bộ thời gian thực</span>
+        <span class="pill">Media Session Phát Nền</span>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>Nghe nhạc playlist chung phòng ở hai máy khác nhau</h1>
+        <p>
+          Tạo phòng trong 1 giây, gửi link hoặc quét mã QR cho bạn bè. Phát nhạc từ YouTube hoặc tệp MP3/Audio tải lên, đồng bộ từng giây và hỗ trợ phát nền như YouTube Music.
+        </p>
+        <div class="feature-grid">
+          <div class="feature-item">
+            <div class="feature-icon">🔗</div>
+            <div>
+              <strong>Chia sẻ tức thì</strong>
+              <span>Link phòng, mã 6 ký tự, QR &amp; link mạng LAN</span>
+            </div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon">🎧</div>
+            <div>
+              <strong>Phát nền &amp; Màn hình khóa</strong>
+              <span>Media Session API + Audio ngầm + Cửa sổ nổi PiP</span>
+            </div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon">🎵</div>
+            <div>
+              <strong>Playlist YouTube &amp; MP3</strong>
+              <span>Dán link YouTube hoặc tải tệp âm thanh trực tiếp</span>
+            </div>
+          </div>
+          <div class="feature-item">
+            <div class="feature-icon">⚡</div>
+            <div>
+              <strong>Đồng bộ 2+ máy</strong>
+              <span>Bù độ trễ mạng tự động, chat &amp; thả cảm xúc</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-cards">
+        <form id="create-room-form" class="glass-card">
+          <h2>Tạo phòng nghe mới</h2>
+          <label class="field">
+            <span>Tên phòng</span>
+            <input type="text" id="create-room-name" placeholder="Ví dụ: Đêm Lo-fi Chill cùng nhau" maxlength="60" />
+          </label>
+          <label class="field">
+            <span>Tên của bạn</span>
+            <input type="text" id="create-host-name" placeholder="Ví dụ: Minh" maxlength="32" required />
+          </label>
+          <label class="field">
+            <span>Mật khẩu phòng (tùy chọn)</span>
+            <input type="password" id="create-passcode" placeholder="Để trống nếu ai có link cũng vào được" maxlength="32" />
+          </label>
+          <label class="checkbox-field">
+            <input type="checkbox" id="create-collab" checked />
+            <span>Cho phép mọi người trong phòng cùng thêm bài &amp; điều khiển nhạc</span>
+          </label>
+          <button type="submit" class="btn btn-primary btn-lg">
+            Tạo phòng &amp; Lấy link chia sẻ
+          </button>
+        </form>
+
+        <form id="join-room-form" class="glass-card join-card">
+          <h2>Hoặc tham gia phòng có sẵn</h2>
+          <div class="join-row">
+            <input type="text" id="join-room-code" placeholder="Nhập mã phòng (VD: A7K9P2)" maxlength="12" required />
+            <button type="submit" class="btn btn-secondary">Vào phòng</button>
+          </div>
+          <p class="hint">Bạn cũng có thể dán trực tiếp đường link phòng vào thanh địa chỉ trình duyệt.</p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- PASSCODE / NICKNAME JOIN MODAL -->
+  <div id="join-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card glass-card">
+      <h2 id="join-modal-title">Tham gia phòng nghe nhạc</h2>
+      <p id="join-modal-subtitle" class="muted"></p>
+      <form id="join-modal-form">
+        <label class="field">
+          <span>Tên hiển thị của bạn</span>
+          <input type="text" id="modal-member-name" placeholder="Nhập tên của bạn..." maxlength="32" required />
+        </label>
+        <label class="field hidden" id="modal-passcode-field">
+          <span>Mật khẩu phòng</span>
+          <input type="password" id="modal-passcode" placeholder="Nhập mật khẩu phòng..." maxlength="32" />
+        </label>
+        <div id="join-modal-error" class="form-error hidden"></div>
+        <div class="modal-actions">
+          <button type="button" id="join-modal-cancel" class="btn btn-ghost">Quay lại</button>
+          <button type="submit" class="btn btn-primary">Tham gia ngay</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ROOM VIEW -->
+  <div id="room-view" class="room-view hidden">
+    <header class="room-topbar">
+      <div class="topbar-left">
+        <button id="btn-home" class="icon-btn" title="Về trang chủ" aria-label="Về trang chủ">
+          <img src="/icon.svg" alt="" class="mini-logo" />
+        </button>
+        <div class="room-meta">
+          <div class="room-title-row">
+            <h1 id="room-title">Phòng nghe nhạc</h1>
+            <button id="btn-copy-code" class="code-badge" title="Sao chép mã phòng">
+              <span id="room-code-text">------</span>
+              <span class="copy-tag">Sao chép</span>
+            </button>
+          </div>
+          <div class="room-status-row">
+            <span id="sync-status" class="status-pill status-connecting">Đang kết nối...</span>
+            <span id="bg-status-pill" class="status-pill status-bg" title="Hỗ trợ phát nền & điều khiển màn hình khóa">
+              Phát nền: Sẵn sàng
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-pip" class="btn btn-ghost btn-sm" title="Mở trình phát cửa sổ nổi (Picture-in-Picture)">
+          🪟 Cửa sổ nổi
+        </button>
+        <button id="btn-bg-guide" class="btn btn-ghost btn-sm" title="Hướng dẫn phát nền">
+          🎧 Phát nền
+        </button>
+        <button id="btn-share-room" class="btn btn-primary btn-sm">
+          🔗 Chia sẻ phòng
+        </button>
+      </div>
+    </header>
+
+    <!-- Autoplay unlock banner for guest device -->
+    <div id="autoplay-banner" class="autoplay-banner hidden">
+      <span>Phòng đang phát nhạc! Trình duyệt yêu cầu 1 lần chạm để bật âm thanh trên thiết bị này.</span>
+      <button id="btn-unlock-audio" class="btn btn-primary btn-sm">🔊 Bật âm thanh &amp; Đồng bộ</button>
+    </div>
+
+    <div class="room-layout">
+      <!-- PLAYER STAGE -->
+      <section class="player-stage glass-card">
+        <div class="stage-header">
+          <div class="mode-switch" role="tablist" aria-label="Chế độ hiển thị">
+            <button id="view-audio-btn" class="switch-btn active" type="button">🎧 Nghe nền (Audio)</button>
+            <button id="view-video-btn" class="switch-btn" type="button">📺 Video YouTube</button>
+          </div>
+          <div class="stage-badges">
+            <span id="track-source-badge" class="pill">Audio</span>
+            <button id="btn-resync" class="btn btn-ghost btn-xs" title="Đồng bộ lại vị trí phát với phòng">
+              🔄 Đồng bộ lại
+            </button>
+          </div>
+        </div>
+
+        <div class="media-viewport" id="media-viewport">
+          <!-- Floating emoji reactions -->
+          <div id="reactions-layer" class="reactions-layer" aria-hidden="true"></div>
+
+          <!-- Audio / Background visual cover -->
+          <div id="audio-visual-card" class="audio-visual-card">
+            <div class="vinyl-wrap" id="vinyl-wrap">
+              <div class="vinyl-disc">
+                <img id="cover-artwork" src="/icon.svg" alt="Cover" class="cover-artwork" />
+              </div>
+            </div>
+            <div class="equalizer" id="equalizer">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+
+          <!-- YouTube IFrame container (always mounted so playback continues when switching to Audio view!) -->
+          <div id="yt-player-wrap" class="yt-player-wrap yt-hidden">
+            <div id="yt-player"></div>
+          </div>
+
+          <!-- Native HTML5 Audio element -->
+          <audio id="native-audio" preload="auto" playsinline></audio>
+        </div>
+
+        <div class="now-playing-info">
+          <h2 id="np-title">Chưa có bài hát nào</h2>
+          <p id="np-artist" class="muted">Hãy thêm link YouTube hoặc tải tệp nhạc vào playlist</p>
+        </div>
+
+        <div class="progress-section">
+          <span id="time-current" class="time-label">0:00</span>
+          <input type="range" id="seek-slider" class="seek-slider" min="0" max="100" step="0.1" value="0" aria-label="Tua nhạc" />
+          <span id="time-duration" class="time-label">0:00</span>
+        </div>
+
+        <div class="controls-row">
+          <div class="controls-left">
+            <button id="btn-shuffle" class="ctrl-btn" title="Phát ngẫu nhiên">🔀</button>
+            <button id="btn-repeat" class="ctrl-btn" title="Lặp lại: Tất cả">🔁</button>
+          </div>
+
+          <div class="controls-center">
+            <button id="btn-prev" class="ctrl-btn ctrl-lg" title="Bài trước">⏮</button>
+            <button id="btn-play-pause" class="play-btn" title="Phát / Tạm dừng">▶</button>
+            <button id="btn-next" class="ctrl-btn ctrl-lg" title="Bài tiếp theo">⏭</button>
+          </div>
+
+          <div class="controls-right">
+            <select id="rate-select" class="rate-select" title="Tốc độ phát">
+              <option value="0.75">0.75x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.25">1.25x</option>
+              <option value="1.5">1.5x</option>
+            </select>
+            <div class="volume-wrap" title="Âm lượng trên máy của bạn">
+              <button id="btn-mute" class="ctrl-btn" type="button">🔊</button>
+              <input type="range" id="volume-slider" class="volume-slider" min="0" max="100" value="85" aria-label="Âm lượng" />
+            </div>
+          </div>
+        </div>
+
+        <div class="reactions-bar">
+          <span class="muted small">Thả cảm xúc chung:</span>
+          <div class="reaction-buttons">
+            <button class="react-btn" data-emoji="❤️">❤️</button>
+            <button class="react-btn" data-emoji="🔥">🔥</button>
+            <button class="react-btn" data-emoji="🎵">🎵</button>
+            <button class="react-btn" data-emoji="👏">👏</button>
+            <button class="react-btn" data-emoji="😂">😂</button>
+            <button class="react-btn" data-emoji="✨">✨</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT SIDEBAR: PLAYLIST / MEMBERS / CHAT -->
+      <aside class="room-sidebar glass-card">
+        <div class="sidebar-tabs" role="tablist">
+          <button class="tab-btn active" data-tab="playlist">
+            🎵 Playlist <span id="playlist-count" class="count-badge">0</span>
+          </button>
+          <button class="tab-btn" data-tab="members">
+            👥 Nghe chung <span id="members-count" class="count-badge">0</span>
+          </button>
+          <button class="tab-btn" data-tab="chat">
+            💬 Trò chuyện <span id="chat-unread" class="unread-dot hidden"></span>
+          </button>
+        </div>
+
+        <!-- TAB 1: PLAYLIST -->
+        <div id="tab-playlist" class="tab-panel active">
+          <form id="add-track-form" class="add-track-form">
+            <div class="input-group">
+              <input
+                type="text"
+                id="track-url-input"
+                placeholder="Dán link YouTube, YT Music hoặc link MP3..."
+                autocomplete="off"
+              />
+              <button type="submit" id="btn-add-url" class="btn btn-primary btn-sm">+ Thêm</button>
+            </div>
+            <div class="add-tools-row">
+              <label class="btn btn-secondary btn-xs upload-label">
+                📁 Tải tệp nhạc (MP3/WAV/M4A)
+                <input type="file" id="audio-file-input" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.opus" multiple hidden />
+              </label>
+              <button type="button" id="btn-toggle-presets" class="btn btn-ghost btn-xs">✨ Gợi ý nhanh</button>
+            </div>
+          </form>
+
+          <div id="presets-drawer" class="presets-drawer hidden">
+            <div class="presets-header">
+              <span>Nhạc gợi ý thêm nhanh vào playlist</span>
+              <button type="button" id="btn-close-presets" class="btn btn-ghost btn-xs">✕</button>
+            </div>
+            <div id="presets-list" class="presets-list"></div>
+          </div>
+
+          <div class="playlist-toolbar">
+            <span class="muted small">Danh sách phát đồng bộ</span>
+            <div class="toolbar-btns">
+              <button id="btn-export-pl" class="btn btn-ghost btn-xs" title="Xuất playlist ra JSON">⬇ Lưu</button>
+              <label class="btn btn-ghost btn-xs" title="Nhập playlist từ JSON">
+                ⬆ Nạp
+                <input type="file" id="import-pl-input" accept=".json,application/json" hidden />
+              </label>
+              <button id="btn-clear-pl" class="btn btn-ghost btn-xs danger-text" title="Xóa toàn bộ playlist">🗑 Xóa</button>
+            </div>
+          </div>
+
+          <ul id="playlist-list" class="playlist-list"></ul>
+        </div>
+
+        <!-- TAB 2: MEMBERS & PERMISSIONS -->
+        <div id="tab-members" class="tab-panel">
+          <div class="collab-box">
+            <div>
+              <strong>Chế độ cùng điều khiển</strong>
+              <p class="muted small">Cho phép cả 2 người thêm bài, tua và dừng nhạc</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="collab-toggle" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <form id="rename-form" class="rename-form">
+            <input type="text" id="rename-input" placeholder="Đổi tên của bạn..." maxlength="32" />
+            <button type="submit" class="btn btn-secondary btn-xs">Đổi tên</button>
+          </form>
+
+          <ul id="members-list" class="members-list"></ul>
+        </div>
+
+        <!-- TAB 3: CHAT -->
+        <div id="tab-chat" class="tab-panel chat-panel">
+          <div id="chat-messages" class="chat-messages"></div>
+          <form id="chat-form" class="chat-form">
+            <input type="text" id="chat-input" placeholder="Nhắn gì đó cho người nghe cùng..." maxlength="400" autocomplete="off" />
+            <button type="submit" class="btn btn-primary btn-sm">Gửi</button>
+          </form>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- SHARE MODAL -->
+  <div id="share-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="share-modal"></div>
+    <div class="modal-card glass-card share-card">
+      <div class="modal-header">
+        <h2>Chia sẻ phòng nghe chung</h2>
+        <button class="icon-btn close-modal-btn" data-close-modal="share-modal" aria-label="Đóng">✕</button>
+      </div>
+      <p class="muted small">Gửi đường link hoặc mã phòng dưới đây để máy thứ 2 cùng vào nghe nhạc đồng bộ:</p>
+
+      <div class="share-code-box">
+        <span class="muted small">Mã phòng</span>
+        <strong id="share-code-big">------</strong>
+      </div>
+
+      <div class="share-field">
+        <label>Link chia sẻ hiện tại</label>
+        <div class="copy-row">
+          <input type="text" id="share-url-input" readonly />
+          <button type="button" id="btn-copy-share-url" class="btn btn-primary btn-sm">Sao chép</button>
+        </div>
+      </div>
+
+      <div id="lan-links-section" class="share-field hidden">
+        <label>Link mạng LAN (dùng cho máy/điện thoại cùng Wi-Fi)</label>
+        <div id="lan-links-list" class="lan-links-list"></div>
+      </div>
+
+      <div class="qr-section">
+        <div id="qr-container" class="qr-container"></div>
+        <div class="qr-note">
+          <strong>Quét mã QR bằng điện thoại</strong>
+          <p class="muted small">
+            Nếu bạn mở trang này bằng <code>localhost</code>, hãy dùng <strong>Link mạng LAN</strong> (cùng Wi-Fi) hoặc public server qua Cloudflare Tunnel / ngrok để máy khác ngoài mạng truy cập được.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BACKGROUND PLAYBACK GUIDE MODAL -->
+  <div id="bg-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="bg-modal"></div>
+    <div class="modal-card glass-card">
+      <div class="modal-header">
+        <h2>🎧 Chế độ Phát Nền như YouTube</h2>
+        <button class="icon-btn close-modal-btn" data-close-modal="bg-modal" aria-label="Đóng">✕</button>
+      </div>
+      <div class="guide-list">
+        <div class="guide-item">
+          <strong>1. Điều khiển màn hình khóa &amp; Phím Media (Media Session)</strong>
+          <p>Hệ thống tự đồng bộ tên bài hát, ảnh bìa và nút Phát / Dừng / Qua bài lên thanh thông báo điện thoại và điều khiển media của Windows/macOS.</p>
+        </div>
+        <div class="guide-item">
+          <strong>2. Phát nền khi chuyển tab hoặc tắt màn hình</strong>
+          <p>
+            • <strong>Nhạc MP3 / Audio tải lên / Link Audio trực tiếp:</strong> Phát nền mượt mà 100% kể cả khi chuyển app hoặc khóa màn hình điện thoại.<br />
+            • <strong>Link YouTube:</strong> Phát nền liên tục khi chuyển tab trên máy tính, hoặc dùng nút <strong>Cửa sổ nổi (PiP)</strong> để thu nhỏ nghe nền. Trên một số trình duyệt di động, YouTube IFrame có thể tự tạm dừng khi khóa màn hình — khi đó tải tệp audio hoặc cài web thành ứng dụng (PWA) sẽ ổn định nhất.
+          </p>
+        </div>
+        <div class="guide-item">
+          <strong>3. Giữ nhịp phát nền (Keep-Alive Audio)</strong>
+          <label class="checkbox-field">
+            <input type="checkbox" id="keepalive-toggle" checked />
+            <span>Bật audio giữ nhịp nền để giữ nút điều khiển Media Session cho cả YouTube</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/qr.js"></script>
+  <script src="/js/background.js"></script>
+  <script src="/js/sync-client.js"></script>
+  <script src="/js/player-engine.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

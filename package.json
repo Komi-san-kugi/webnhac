@@ -1,0 +1,14 @@
+{
+  "name": "synctune-room",
+  "version": "1.0.0",
+  "description": "Web nghe nhạc playlist chung phòng theo thời gian thực với hỗ trợ phát nền",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/server.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}
