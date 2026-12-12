@@ -202,7 +202,7 @@
           await this.audio.play();
           this.autoplayBlocked = false;
         } catch (err) {
-          if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+          if (err && err.name === 'NotAllowedError') {
             this.autoplayBlocked = true;
             this.onAutoplayBlocked?.();
           }

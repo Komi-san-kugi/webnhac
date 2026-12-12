@@ -932,9 +932,15 @@
         showToast(data.error || 'Không nhận diện được liên kết này.');
         return;
       }
-      syncClient.send({ type: 'playlist_add', track: data });
-      els.trackUrlInput.value = '';
-      showToast(`Đã thêm vào playlist: ${data.title}`);
+      if (data.isPlaylist && Array.isArray(data.tracks)) {
+        syncClient.send({ type: 'playlist_add', tracks: data.tracks });
+        els.trackUrlInput.value = '';
+        showToast(`Đã thêm ${data.tracks.length} bài từ "${data.playlistTitle || 'YouTube Playlist'}"!`);
+      } else {
+        syncClient.send({ type: 'playlist_add', track: data });
+        els.trackUrlInput.value = '';
+        showToast(`Đã thêm vào playlist: ${data.title}`);
+      }
     } catch {
       showToast('Không thể phân tích liên kết.');
     } finally {

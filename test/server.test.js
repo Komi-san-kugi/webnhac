@@ -6,7 +6,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { createAppServer, extractYouTubeId } = require('../server');
+const {
+  createAppServer,
+  extractYouTubeId,
+  extractYouTubePlaylistId,
+  parseYouTubeRssPlaylist,
+  extractPlaylistFromHtml,
+} = require('../server');
 
 function waitForMessage(ws, predicate, timeoutMs = 4000) {
   return new Promise((resolve, reject) => {
@@ -56,12 +62,46 @@ describe('SyncTune Server & Two-Device Sync', () => {
     fs.rmSync(tempUploadsDir, { recursive: true, force: true });
   });
 
-  it('extracts YouTube video IDs from standard, short, music, and shorts URLs', () => {
+  it('extracts YouTube video IDs and playlist IDs, parses playlist feeds, and rejects invalid YouTube URLs', async () => {
     assert.equal(extractYouTubeId('https://www.youtube.com/watch?v=jfKfPfyJRdk'), 'jfKfPfyJRdk');
     assert.equal(extractYouTubeId('https://youtu.be/4xDzrJKXOOY?t=30'), '4xDzrJKXOOY');
     assert.equal(extractYouTubeId('https://music.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
     assert.equal(extractYouTubeId('https://www.youtube.com/shorts/abcdefghijk'), 'abcdefghijk');
     assert.equal(extractYouTubeId('not-a-url'), null);
+
+    assert.equal(
+      extractYouTubePlaylistId('https://www.youtube.com/playlist?list=PL1234567890abcdef'),
+      'PL1234567890abcdef'
+    );
+    assert.equal(
+      extractYouTubePlaylistId('https://music.youtube.com/playlist?list=OLAK5uy_abc12345'),
+      'OLAK5uy_abc12345'
+    );
+
+    const rss = parseYouTubeRssPlaylist(`
+      <feed><title>Chill Mix &amp; Vibes</title>
+        <entry>
+          <yt:videoId>jfKfPfyJRdk</yt:videoId>
+          <title>Lofi Beats</title>
+          <author><name>Lofi Girl</name></author>
+        </entry>
+      </feed>
+    `);
+    assert.equal(rss.playlistTitle, 'Chill Mix & Vibes');
+    assert.equal(rss.tracks.length, 1);
+    assert.equal(rss.tracks[0].sourceId, 'jfKfPfyJRdk');
+
+    const htmlPl = extractPlaylistFromHtml(
+      '<script>var ytInitialData = {"metadata":{"playlistMetadataRenderer":{"title":"My List"}},"contents":{"a":[{"playlistVideoRenderer":{"videoId":"4xDzrJKXOOY","title":{"runs":[{"text":"Synthwave"}]},"shortBylineText":{"runs":[{"text":"Channel"}]},"lengthSeconds":"180"}}]}}; </script>'
+    );
+    assert.equal(htmlPl.playlistTitle, 'My List');
+    assert.equal(htmlPl.tracks[0].sourceId, '4xDzrJKXOOY');
+    assert.equal(htmlPl.tracks[0].duration, 180);
+
+    const badYtRes = await fetch(
+      `${baseUrl}/api/resolve-url?url=${encodeURIComponent('https://www.youtube.com/')}`
+    );
+    assert.equal(badYtRes.status, 400);
   });
 
   it('creates rooms, checks health, serves SPA fallback, and supports HTTP Range requests on demo audio', async () => {

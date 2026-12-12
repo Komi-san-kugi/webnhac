@@ -204,6 +204,197 @@ function extractYouTubeId(input) {
   return null;
 }
 
+function isYouTubeHost(hostname) {
+  const host = (hostname || '').replace(/^www\./, '').toLowerCase();
+  return host === 'youtu.be' || host.endsWith('youtube.com') || host === 'youtube-nocookie.com';
+}
+
+function extractYouTubePlaylistId(input) {
+  const raw = (input || '').trim();
+  try {
+    const parsed = new URL(raw);
+    if (!isYouTubeHost(parsed.hostname)) return null;
+    const listId = parsed.searchParams.get('list');
+    if (listId && /^[A-Za-z0-9_-]{8,128}$/.test(listId)) {
+      return listId;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function decodeXmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+}
+
+function parseYouTubeRssPlaylist(xml) {
+  const tracks = [];
+  let playlistTitle = 'YouTube Playlist';
+  const feedTitleMatch = xml.match(/<feed[^>]*>[\s\S]*?<title>([\s\S]*?)<\/title>/i);
+  if (feedTitleMatch) {
+    playlistTitle = decodeXmlEntities(feedTitleMatch[1].trim()) || playlistTitle;
+  }
+
+  const entryRegex = /<entry>([\s\S]*?)<\/entry>/gi;
+  let match;
+  while ((match = entryRegex.exec(xml)) !== null) {
+    const block = match[1];
+    const idMatch = block.match(/<yt:videoId>([A-Za-z0-9_-]{11})<\/yt:videoId>/i);
+    if (!idMatch) continue;
+    const videoId = idMatch[1];
+    const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
+    const authorMatch = block.match(/<author>\s*<name>([\s\S]*?)<\/name>/i);
+    tracks.push({
+      type: 'youtube',
+      sourceId: videoId,
+      url: `https://www.youtube.com/watch?v=${videoId}`,
+      title: decodeXmlEntities(titleMatch?.[1]?.trim() || `YouTube Video (${videoId})`),
+      artist: decodeXmlEntities(authorMatch?.[1]?.trim() || 'YouTube'),
+      artwork: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      duration: 0,
+    });
+  }
+  return { playlistTitle, tracks };
+}
+
+function extractPlaylistFromHtml(html) {
+  const marker = 'var ytInitialData = ';
+  let idx = html.indexOf(marker);
+  let start = idx !== -1 ? idx + marker.length : -1;
+  if (start === -1) {
+    const alt = 'window["ytInitialData"] = ';
+    idx = html.indexOf(alt);
+    if (idx !== -1) start = idx + alt.length;
+  }
+  if (start === -1) return null;
+
+  // Balance JSON braces safely
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  let end = -1;
+  for (let i = start; i < html.length; i++) {
+    const ch = html[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+    } else {
+      if (ch === '"') inStr = true;
+      else if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          end = i + 1;
+          break;
+        }
+      }
+    }
+  }
+  if (end === -1) return null;
+
+  let data;
+  try {
+    data = JSON.parse(html.slice(start, end));
+  } catch {
+    return null;
+  }
+
+  const playlistTitle =
+    data?.metadata?.playlistMetadataRenderer?.title ||
+    data?.header?.playlistHeaderRenderer?.title?.simpleText ||
+    'YouTube Playlist';
+
+  const tracks = [];
+  const seen = new Set();
+  const stack = [data];
+  while (stack.length > 0 && tracks.length < 100) {
+    const node = stack.pop();
+    if (!node || typeof node !== 'object') continue;
+    if (node.playlistVideoRenderer && typeof node.playlistVideoRenderer.videoId === 'string') {
+      const r = node.playlistVideoRenderer;
+      const vid = r.videoId;
+      if (/^[A-Za-z0-9_-]{11}$/.test(vid) && !seen.has(vid)) {
+        seen.add(vid);
+        const title =
+          r.title?.runs?.map((x) => x.text).join('') ||
+          r.title?.simpleText ||
+          `YouTube Video (${vid})`;
+        const artist =
+          r.shortBylineText?.runs?.map((x) => x.text).join('') ||
+          'YouTube';
+        const dur = Number(r.lengthSeconds);
+        tracks.push({
+          type: 'youtube',
+          sourceId: vid,
+          url: `https://www.youtube.com/watch?v=${vid}`,
+          title,
+          artist,
+          artwork: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+          duration: Number.isFinite(dur) && dur > 0 ? dur : 0,
+        });
+      }
+      continue;
+    }
+    if (Array.isArray(node)) {
+      for (let i = node.length - 1; i >= 0; i--) stack.push(node[i]);
+    } else {
+      const vals = Object.values(node);
+      for (let i = vals.length - 1; i >= 0; i--) stack.push(vals[i]);
+    }
+  }
+
+  return tracks.length > 0 ? { playlistTitle, tracks } : null;
+}
+
+async function fetchYouTubePlaylist(listId) {
+  // 1. Try HTML ytInitialData (gets up to 100 tracks)
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(`https://www.youtube.com/playlist?list=${encodeURIComponent(listId)}`, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9,vi;q=0.8',
+      },
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const html = await res.text();
+      const parsed = extractPlaylistFromHtml(html);
+      if (parsed && parsed.tracks.length > 0) return parsed;
+    }
+  } catch {
+    // Fallback to RSS feed below
+  }
+
+  // 2. Fallback to YouTube Atom RSS feed
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(`https://www.youtube.com/feeds/videos.xml?playlist_id=${encodeURIComponent(listId)}`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const xml = await res.text();
+      const parsed = parseYouTubeRssPlaylist(xml);
+      if (parsed.tracks.length > 0) return parsed;
+    }
+  } catch {
+    // Ignore
+  }
+
+  return null;
+}
+
 async function resolveTrackUrl(rawUrl) {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return null;
@@ -244,11 +435,32 @@ async function resolveTrackUrl(rawUrl) {
     };
   }
 
-  // Validate direct HTTP(S) or relative audio URL
+  // Check if URL is a YouTube Playlist link (e.g. youtube.com/playlist?list=...)
+  const listId = extractYouTubePlaylistId(trimmed);
+  if (listId) {
+    const pl = await fetchYouTubePlaylist(listId);
+    if (pl && pl.tracks.length > 0) {
+      return {
+        isPlaylist: true,
+        playlistTitle: pl.playlistTitle,
+        tracks: pl.tracks,
+      };
+    }
+    return {
+      error: 'Không đọc được playlist YouTube này (hãy chắc chắn playlist ở chế độ Công khai hoặc Không công khai, hoặc dán từng link bài hát).',
+    };
+  }
+
+  // Validate direct HTTP(S) or relative audio URL (never fall back to treating a YouTube webpage as audio!)
   try {
     const parsed = new URL(trimmed, 'http://localhost');
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return null;
+    }
+    if (isYouTubeHost(parsed.hostname)) {
+      return {
+        error: 'Link YouTube này chưa có ID bài hát hoặc playlist hợp lệ. Hãy dán link bài hát (watch?v=... / youtu.be/...) hoặc link playlist (?list=...).',
+      };
     }
     const baseName = decodeURIComponent(path.basename(parsed.pathname) || 'Audio Stream');
     const cleanTitle = baseName.replace(/\.[a-z0-9]{2,5}$/i, '') || 'Audio Stream';
@@ -354,8 +566,8 @@ function createAppServer({ uploadsDir = UPLOADS_DIR } = {}) {
       if (req.method === 'GET' && pathname === '/api/resolve-url') {
         const target = reqUrl.searchParams.get('url') || '';
         const resolved = await resolveTrackUrl(target);
-        if (!resolved) {
-          sendJson(res, 400, { error: 'Liên kết YouTube hoặc Audio không hợp lệ.' });
+        if (!resolved || resolved.error) {
+          sendJson(res, 400, { error: resolved?.error || 'Liên kết YouTube hoặc Audio không hợp lệ.' });
           return;
         }
         sendJson(res, 200, resolved);
@@ -549,4 +761,11 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createAppServer, extractYouTubeId, resolveTrackUrl };
+module.exports = {
+  createAppServer,
+  extractYouTubeId,
+  extractYouTubePlaylistId,
+  parseYouTubeRssPlaylist,
+  extractPlaylistFromHtml,
+  resolveTrackUrl,
+};
