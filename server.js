@@ -140,7 +140,7 @@ function sendBufferWithRange(req, res, buffer, contentType) {
   res.end(buffer);
 }
 
-function sendFileWithRange(req, res, filePath, contentType) {
+function sendFileWithRange(req, res, filePath, contentType, cacheControl = 'no-cache, must-revalidate') {
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -164,7 +164,7 @@ function sendFileWithRange(req, res, filePath, contentType) {
         'Accept-Ranges': 'bytes',
         'Content-Length': chunkSize,
         'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=3600',
+        'Cache-Control': cacheControl,
       });
       fs.createReadStream(filePath, { start: range.start, end: range.end }).pipe(res);
       return;
@@ -174,7 +174,7 @@ function sendFileWithRange(req, res, filePath, contentType) {
       'Accept-Ranges': 'bytes',
       'Content-Length': total,
       'Content-Type': contentType,
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': cacheControl,
     });
     fs.createReadStream(filePath).pipe(res);
   });
@@ -710,7 +710,7 @@ function createAppServer({ uploadsDir = UPLOADS_DIR } = {}) {
           return;
         }
         const ext = path.extname(fileName).toLowerCase();
-        sendFileWithRange(req, res, filePath, MIME_TYPES[ext] || 'application/octet-stream');
+        sendFileWithRange(req, res, filePath, MIME_TYPES[ext] || 'application/octet-stream', 'public, max-age=3600');
         return;
       }
 
@@ -745,7 +745,7 @@ function createAppServer({ uploadsDir = UPLOADS_DIR } = {}) {
           res.end();
           return;
         }
-        sendFileWithRange(req, res, targetPath, mime);
+        sendFileWithRange(req, res, targetPath, mime, 'no-cache, must-revalidate');
         return;
       }
 
