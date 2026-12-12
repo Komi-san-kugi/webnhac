@@ -44,7 +44,7 @@
   // State
   let roomState = null;
   let activeTab = 'playlist';
-  let viewMode = 'audio'; // 'audio' | 'video'
+  let viewMode = 'video'; // 'audio' | 'video' (defaults to visible YT video so mobile browsers keep background play hooks)
   let seeking = false;
   let pendingJoinCode = null;
   let lastKnownDuration = 0;

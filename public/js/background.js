@@ -37,7 +37,7 @@
   class BackgroundController {
     constructor(handlers) {
       this.handlers = handlers; // { onPlay, onPause, onPrev, onNext, onSeek }
-      this.keepAliveEnabled = true;
+      this.keepAliveEnabled = false;
       this.keepAliveAudio = new Audio();
       this.keepAliveAudio.loop = true;
       this.keepAliveAudio.volume = 0.01;
@@ -46,12 +46,13 @@
       this.pipWindow = null;
       this.currentTrack = null;
       this.isPlaying = false;
-
-      this._initMediaSession();
+      this._sessionBound = false;
     }
 
-    _initMediaSession() {
+    _bindMediaSessionHandlers(enable) {
       if (!('mediaSession' in navigator)) return;
+      if (this._sessionBound === enable) return;
+      this._sessionBound = enable;
 
       const safeSet = (action, fn) => {
         try {
@@ -60,6 +61,23 @@
           // Unsupported action on this browser
         }
       };
+
+      if (!enable) {
+        safeSet('play', null);
+        safeSet('pause', null);
+        safeSet('previoustrack', null);
+        safeSet('nexttrack', null);
+        safeSet('seekto', null);
+        safeSet('seekbackward', null);
+        safeSet('seekforward', null);
+        try {
+          navigator.mediaSession.metadata = null;
+          navigator.mediaSession.playbackState = 'none';
+        } catch {
+          // ignore
+        }
+        return;
+      }
 
       safeSet('play', () => this.handlers.onPlay?.());
       safeSet('pause', () => this.handlers.onPause?.());
@@ -93,7 +111,10 @@
       this.currentTrack = track || null;
       this.isPlaying = Boolean(isPlaying);
 
-      // Keep-alive bridge only needed when YouTube is active so OS keeps media focus
+      // For YouTube without keepAlive, let the YouTube iframe directly own OS MediaSession
+      // so mobile browsers (like Cốc Cốc / Chrome) don't get hijacked by silent audio.
+      const shouldOwnParentSession = !track || track.type === 'audio' || this.keepAliveEnabled;
+
       if (this.keepAliveEnabled && this.isPlaying && track?.type === 'youtube') {
         if (this.keepAliveAudio.paused) {
           this.keepAliveAudio.play().catch(() => {});
@@ -103,6 +124,14 @@
           this.keepAliveAudio.pause();
         }
       }
+
+      if (!shouldOwnParentSession) {
+        this._bindMediaSessionHandlers(false);
+        this._updatePipDom();
+        return;
+      }
+
+      this._bindMediaSessionHandlers(true);
 
       if ('mediaSession' in navigator) {
         if (track) {
